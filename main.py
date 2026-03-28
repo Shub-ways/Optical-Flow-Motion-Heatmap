@@ -1,5 +1,6 @@
 import cv2
 import numpy as np
+import pandas as pd
 
 def process_video(video_path):
     cap = cv2.VideoCapture(video_path)
@@ -7,58 +8,73 @@ def process_video(video_path):
         print("Error: Could not open video.")
         return
 
-    # 1. Read the very first frame to initialize our 'previous' frame
     ret, first_frame = cap.read()
-    if not ret:
-        print("Error: Could not read the first frame.")
-        return
+    if not ret: return
     
-    # Resize and convert to grayscale (Optical Flow needs single-channel images)
     first_frame = cv2.resize(first_frame, (640, 360))
     prev_gray = cv2.cvtColor(first_frame, cv2.COLOR_BGR2GRAY)
 
-    # 2. Create a blank HSV canvas to draw the optical flow
-    hsv_mask = np.zeros_like(first_frame)
-    hsv_mask[..., 1] = 255 # Set maximum Saturation so the colors pop
+    # 1. Initialize the motion accumulator (stores total movement over time)
+    motion_accumulator = np.zeros((360, 640), dtype=np.float32)
+    
+    # 2. List to store data for the CSV export
+    data_records = []
+    frame_count = 0
 
-    print("Calculating Dense Optical Flow... Press 'q' to quit.")
+    print("Generating Heatmap and tracking data... Press 'q' to quit early.")
 
     while True:
         ret, frame = cap.read()
-        if not ret:
+        if not ret: 
             print("End of video stream.")
             break
             
         frame = cv2.resize(frame, (640, 360))
         gray_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
 
-        # 3. THE CORE MATH: Calculate Dense Optical Flow (Farneback method)
+        # Calculate Dense Optical Flow
         flow = cv2.calcOpticalFlowFarneback(
-            prev_gray, gray_frame, 
-            None, 
-            pyr_scale=0.5, levels=3, winsize=15, 
-            iterations=3, poly_n=5, poly_sigma=1.2, flags=0
+            prev_gray, gray_frame, None, 
+            0.5, 3, 15, 3, 5, 1.2, 0
         )
 
-        # 4. Convert the 2D flow vectors (dx, dy) into magnitude and angle
-        magnitude, angle = cv2.cartToPolar(flow[..., 0], flow[..., 1])
+        # Get the magnitude (speed) of the flow
+        magnitude, _ = cv2.cartToPolar(flow[..., 0], flow[..., 1])
 
-        # 5. Map the math to our HSV canvas
-        # Map angle to Hue (direction of movement)
-        hsv_mask[..., 0] = angle * 180 / np.pi / 2
+        # 3. Filter noise and update the accumulator
+        # We only care about distinct movement, so we ignore tiny pixel shifts
+        magnitude_threshold = 2.0
+        active_movement = magnitude > magnitude_threshold
+        motion_accumulator[active_movement] += magnitude[active_movement]
+
+        # 4. Data Extraction: Log high-movement areas for the CSV
+        # We find pixels with high movement (> 5.0) and downsample them [::10] 
+        # so our CSV doesn't become massive
+        y_coords, x_coords = np.where(magnitude > 5.0)
+        for y, x in zip(y_coords[::10], x_coords[::10]): 
+            data_records.append({
+                "Frame": frame_count,
+                "X": x,
+                "Y": y,
+                "Magnitude": round(float(magnitude[y, x]), 2)
+            })
+
+        # 5. Visualizing the Heatmap
+        # Normalize the accumulator to a 0-255 scale
+        norm_accumulator = cv2.normalize(motion_accumulator, None, 0, 255, cv2.NORM_MINMAX)
+        norm_accumulator = np.uint8(norm_accumulator)
         
-        # Normalize the magnitude to Value (speed of movement, 0-255 brightness)
-        hsv_mask[..., 2] = cv2.normalize(magnitude, None, 0, 255, cv2.NORM_MINMAX)
+        # Apply the Jet colormap (Blue=Cold/No movement, Red=Hot/High movement)
+        heatmap = cv2.applyColorMap(norm_accumulator, cv2.COLORMAP_JET)
 
-        # Convert the HSV canvas back to standard BGR so OpenCV can display it
-        optical_flow_bgr = cv2.cvtColor(hsv_mask, cv2.COLOR_HSV2BGR)
+        # Overlay the heatmap onto the original frame with 40% transparency
+        overlay = cv2.addWeighted(frame, 0.6, heatmap, 0.4, 0)
 
-        # Display the live feeds
-        cv2.imshow('Original Feed', frame)
-        cv2.imshow('Dense Optical Flow', optical_flow_bgr)
+        # Display the final product
+        cv2.imshow('Live Heatmap Overlay', overlay)
 
-        # 6. Update the 'previous' frame for the next loop iteration
         prev_gray = gray_frame
+        frame_count += 1
 
         if cv2.waitKey(30) & 0xFF == ord('q'):
             break
@@ -66,7 +82,12 @@ def process_video(video_path):
     cap.release()
     cv2.destroyAllWindows()
 
+    # 6. Export the tracked data to CSV
+    print(f"Exporting {len(data_records)} data points to CSV...")
+    df = pd.DataFrame(data_records)
+    df.to_csv('movement_data.csv', index=False)
+    print("Success! Data saved to 'movement_data.csv'.")
+
 if __name__ == "__main__":
-    # Ensure this matches the exact filename you downloaded
     video_source = 'samples_data_vtest.avi' 
     process_video(video_source)
