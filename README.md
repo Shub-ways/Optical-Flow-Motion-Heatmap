@@ -29,6 +29,16 @@ Using the **Gunnar Farnebäck Dense Optical Flow** algorithm, this system calcul
 
 ---
 
+## 🌡️ Live Output — Heatmap Overlay
+
+> The system running live — **blue zones** indicate low movement, while **red/yellow zones** mark high-traffic paths tracked in real time.
+
+![Live Heatmap Overlay](assets/heatmap_output.png)
+
+*The COLORMAP_JET overlay accumulates motion intensity across frames — cooler colors = less activity, warmer colors = high-density movement corridors.*
+
+---
+
 ## ✨ Core Features
 
 | Feature | Description |
@@ -52,10 +62,10 @@ Using the **Gunnar Farnebäck Dense Optical Flow** algorithm, this system calcul
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-username/motion-analytics-heatmap.git
+git clone https://github.com/Shub-ways/Optical-Flow-Motion-Heatmap.git
 
 # 2. Navigate into the project folder
-cd motion-analytics-heatmap
+cd Optical-Flow-Motion-Heatmap
 
 # 3. Install all required dependencies
 pip install -r requirements.txt
@@ -83,33 +93,58 @@ python main.py
 
 ---
 
-## 📂 Project Structure
+## 🧠 Core Algorithm — How It Works
 
-```
-motion-analytics-heatmap/
-│
-├── main.py                  # Core application script
-├── requirements.txt         # Python dependencies
-├── samples_data_vtest.avi   # Input video (place in root)
-├── movement_data.csv        # Auto-generated output (after run)
-└── README.md                # You are here!
-```
+> A look inside `main.py` — the optical flow calculation, noise filtering, CSV logging, and heatmap rendering, all in one pipeline.
+
+![Core Algorithm Code](assets/code_snippet.png)
+
+**Key steps in the pipeline:**
+1. **`cv2.calcOpticalFlowFarneback()`** — computes dense 2D flow vectors between consecutive frames
+2. **`cv2.cartToPolar()`** — converts flow vectors to magnitude (speed) and angle (direction)
+3. **Magnitude threshold `> 2.0`** — filters out noise like shadows and lighting flickers
+4. **`motion_accumulator`** — a NumPy array that builds up heat over time across all frames
+5. **`cv2.applyColorMap(..., COLORMAP_JET)`** — maps the accumulator to a color gradient overlay
+6. **Pandas DataFrame** — logs `(Frame, X, Y, Magnitude)` for every high-movement pixel
 
 ---
 
 ## 📊 Output
 
-After running the script, you will find:
+### 1. Live Heatmap Window
+A real-time video window with the COLORMAP_JET overlay rendered frame-by-frame directly onto the footage.
 
-- **Live Window** — A real-time view of the video with the heatmap overlay rendered frame-by-frame.
-- **`movement_data.csv`** — A clean dataset with `(X, Y)` coordinates of detected motion, ready to be imported into Tableau, Power BI, or any analytics tool.
+### 2. movement_data.csv
+
+A structured dataset automatically generated when you quit the script (`Q`).
+
+![CSV Output in Excel](assets/csv_output.png)
+
+| Column | Description |
+|---|---|
+| `Frame` | The video frame number when movement was detected |
+| `X` | Horizontal pixel coordinate of the movement |
+| `Y` | Vertical pixel coordinate of the movement |
+| `Magnitude` | Intensity/speed of the movement at that point (filtered > 5.0) |
+
+> 📥 This CSV can be directly imported into **Tableau** or **Power BI** to build interactive spatial dashboards for facility managers.
+
+---
+
+## 📂 Project Structure
 
 ```
-X,Y
-112,340
-115,342
-200,198
-...
+Optical-Flow-Motion-Heatmap/
+│
+├── main.py                   # Core application script
+├── requirements.txt          # Python dependencies
+├── samples_data_vtest.avi    # Input video (place in root)
+├── movement_data.csv         # Auto-generated output (after run)
+├── assets/
+│   ├── heatmap_output.png    # Screenshot of live heatmap  ← Image 1
+│   ├── csv_output.png        # Screenshot of CSV data      ← Image 2
+│   └── code_snippet.png      # Screenshot of core code     ← Image 3
+└── README.md
 ```
 
 ---
@@ -117,7 +152,7 @@ X,Y
 ## 🔭 Future Scope
 
 - [ ] 📊 Connect `movement_data.csv` to a **Tableau / Power BI** dashboard for interactive analysis
-- [ ] 🧠 Integrate a **YOLO object detector** to distinguish between humans, vehicles, and other objects
+- [ ] 🧠 Integrate a **YOLO object detector** to distinguish between humans, vehicles, and objects
 - [ ] ☁️ Deploy as a **Flask web app** so facility managers can upload footage via browser
 - [ ] 🗺️ Add **zone mapping** to label specific regions (Entry, Exit, Waiting Area, etc.)
 
@@ -128,6 +163,8 @@ X,Y
 **Shubham**
 Pre-Final Year | Computer Science & Engineering
 *Built for CSE3010 - Computer Vision | VIT*
+
+[![GitHub](https://img.shields.io/badge/GitHub-Shub--ways-181717?style=flat-square&logo=github)](https://github.com/Shub-ways/Optical-Flow-Motion-Heatmap)
 
 ---
 
